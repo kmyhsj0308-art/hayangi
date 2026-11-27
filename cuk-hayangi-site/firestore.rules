@@ -1,0 +1,67 @@
+rules_version = '2';
+
+// 하양이 사이트 Firestore 보안 규칙
+// Firebase 콘솔 → Firestore Database → 규칙(Rules) 탭에 전체를 붙여 넣고 "게시"를 누르세요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function recent(t) {
+      return t is number
+        && t > request.time.toMillis() - 120000
+        && t < request.time.toMillis() + 120000;
+    }
+    function langOk(l) { return l in ['ko', 'en', 'zh', 'vi', 'ja', 'mn', 'uz']; }
+
+    // 유학생 라운지 메시지
+    match /lounge/{id} {
+      allow read: if signedIn();
+
+      // 누구나(익명 로그인) 보낼 수 있지만, 내 uid로만, 짧은 글만
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'nick', 'lang', 'text', 'tr', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nick is string
+        && request.resource.data.nick.size() > 0 && request.resource.data.nick.size() <= 20
+        && langOk(request.resource.data.lang)
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+        && request.resource.data.tr is map && request.resource.data.tr.size() == 0
+        && recent(request.resource.data.at);
+
+      // 보낸 사람만 번역 결과(tr, trFail)를 덧붙일 수 있어요. 본문은 못 고쳐요.
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tr', 'trFail'])
+        && request.resource.data.tr is map
+        && request.resource.data.tr.size() <= 7;
+
+      // 보낸 사람만 지울 수 있어요. (관리자는 Firebase 콘솔에서 직접 삭제)
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // 접속 중 표시 (내 문서만 쓰기)
+    match /presence/{userId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['nick', 'lang', 'lounge', 'typing', 'tAt', 'seen'])
+        && (!('nick' in request.resource.data)
+            || (request.resource.data.nick is string && request.resource.data.nick.size() <= 20));
+    }
+
+    // 하양이가 답하지 못한 질문 (쓰기만 가능, 읽기는 Firebase 콘솔에서만)
+    match /unanswered/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['q', 'lang', 'at'])
+        && request.resource.data.q is string
+        && request.resource.data.q.size() > 0 && request.resource.data.q.size() <= 500;
+      allow read, update, delete: if false;
+    }
+
+    // 그 밖의 모든 경로는 막기
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
