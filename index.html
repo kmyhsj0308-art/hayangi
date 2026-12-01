@@ -68,7 +68,10 @@ header{flex:none;background:var(--blue);color:#fff;padding:12px max(4vw,16px)}
 .opts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .chip{min-height:44px;text-align:left;border:1.5px solid var(--blue2);color:var(--blue2);background:var(--card);border-radius:12px;padding:9px 14px;font-weight:500;line-height:1.4}
 .chip:hover{background:light-dark(#e6ecfb,#1f2a44)}
-.done .chip,.done .al,.done [data-sp]{opacity:.45;pointer-events:none}
+.done .chip{opacity:.8}
+.done .chip:hover,.done .chip:focus-visible{opacity:1}
+.chip.picked{opacity:1;background:light-dark(#e6ecfb,#1f2a44);font-weight:700}
+.chip.picked::after{content:" ✓"}
 .sub{margin-top:12px;font-size:13px;color:var(--mute)}
 .ext{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--blue2);font-weight:500}
 .linkbtn{border:0;background:none;color:var(--mute);text-decoration:underline;font-size:13px;padding:8px 0;min-height:36px}
@@ -672,6 +675,7 @@ function renderNode(id){
   h+=opts(d.o||[]);
   if(d.team) h+=`<div class="sub"><button type="button" class="linkbtn" data-team>${E(U.team)}</button></div>`+RC();
   const row=addRow('bot',h); fillImgs(row);
+  row.dataset.stack=stack.join(',');
   return row;
 }
 function openPic(img){
@@ -859,7 +863,17 @@ async function ask(q){
 /* ---------- Events ---------- */
 log.addEventListener('click',async e=>{
   const g=e.target.closest('[data-go]');
-  if(g){if(g.closest('.done'))return;go(g.dataset.go,g.textContent);return}
+  if(g){
+    /* 예전 메시지의 선택지를 눌러도 그 시점으로 돌아가서 다시 물어볼 수 있게 */
+    const row=g.closest('.row');
+    if(row&&row.classList.contains('done')){
+      const id=g.dataset.go;
+      if(row.dataset.stack) stack=row.dataset.stack.split(',').filter(x=>N[x]);
+      else{const p=[];let c=parent[id];while(c){p.unshift(c);c=parent[c]}stack=p.length?p:['home']}
+    }
+    for(const c of g.parentElement.querySelectorAll('.chip.picked')) c.classList.remove('picked');
+    g.classList.add('picked');
+    go(g.dataset.go,g.textContent.replace(/ ✓$/,''));return}
   const pi=e.target.closest('.pic img');
   if(pi){openPic(pi);return}
   const sp=e.target.closest('[data-sp]');
