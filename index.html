@@ -191,6 +191,8 @@ select{font:inherit;font-size:15px;min-height:38px;border:1.5px solid var(--line
 .joincard label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
 .joincard input{min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
 .joincard select{min-height:46px}
+.grecaptcha-badge{visibility:hidden!important}
+.rc{margin:8px 0 0;font-size:11.5px;color:var(--mute);line-height:1.5}.rc a{color:inherit}
 .joincard button{min-height:48px;border:0;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;font-size:16px}
 @media(max-width:600px){
   .ttl p{font-size:12px}
@@ -273,6 +275,7 @@ select{font:inherit;font-size:15px;min-height:38px;border:1.5px solid var(--line
       <label><span id="nickLbl">닉네임</span><input id="nick" maxlength="20" required></label>
       <label><span id="rlangLbl">메시지를 읽을 언어</span><select id="jLang"></select></label>
       <button type="submit" id="joinBtn">입장하기</button>
+      <div id="jrc"></div>
     </form>
   </div>
 </div>
@@ -605,6 +608,7 @@ function addRow(cls,html,tag){const r=document.createElement('div');r.className=
 function addMe(text){freeze();const r=addRow('me','');r.firstChild.textContent=text;return r}
 
 function crumbs(){return stack.slice(1).map(id=>L(N[id].c)).join(' › ')}
+const RC=()=>(window.CUK_CONFIG&&window.CUK_CONFIG.recaptchaSiteKey)?`<p class="rc">${lang==='en'?'This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.':'이 사이트는 reCAPTCHA로 보호되며 Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">개인정보처리방침</a>과 <a href="https://policies.google.com/terms" target="_blank" rel="noopener">서비스 약관</a>이 적용됩니다.'}</p>`:'';
 function renderNode(id){
   const d=N[id]; if(!d) return;
   freeze();
@@ -622,7 +626,7 @@ function renderNode(id){
   if(d.note) h+=`<p class="note">${E(d.note)}</p>`;
   if(d.url) h+=`<a class="ext" href="${d.url.u}" target="_blank" rel="noopener">${E(d.url.t)} ↗</a>`;
   h+=opts(d.o||[]);
-  if(d.team) h+=`<div class="sub"><button type="button" class="linkbtn" data-team>${E(U.team)}</button></div>`;
+  if(d.team) h+=`<div class="sub"><button type="button" class="linkbtn" data-team>${E(U.team)}</button></div>`+RC();
   return addRow('bot',h);
 }
 function show(row,me){(me||row).scrollIntoView({block:'start'})}
@@ -845,7 +849,8 @@ async function initFirebase(){
   if(CFG.recaptchaSiteKey){
     try{if(CFG.appCheckDebug)self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
       const ac=await import(FB+'firebase-app-check.js');
-      ac.initializeAppCheck(app,{provider:new ac.ReCaptchaV3Provider(CFG.recaptchaSiteKey),isTokenAutoRefreshEnabled:true})}
+      const P=String(CFG.recaptchaType||'enterprise').toLowerCase()==='v3'?ac.ReCaptchaV3Provider:ac.ReCaptchaEnterpriseProvider;
+      ac.initializeAppCheck(app,{provider:new P(CFG.recaptchaSiteKey),isTokenAutoRefreshEnabled:true})}
     catch(e){console.warn('App Check 설정 실패',e)}
   }
   try{const aiM=await import(FB+'firebase-ai.js');
@@ -1130,7 +1135,7 @@ $('mic').addEventListener('click',()=>{
 /* join */
 function showJoin(){
   $('joinwrap').hidden=false; $('nick').value=nick; fillSelect($('jLang'));
-  $('jav').innerHTML=avHTML(); setTimeout(()=>$('nick').focus(),50);
+  $('jav').innerHTML=avHTML(); $('jrc').innerHTML=RC(); setTimeout(()=>$('nick').focus(),50);
 }
 $('joinf').addEventListener('submit',e=>{
   e.preventDefault();
